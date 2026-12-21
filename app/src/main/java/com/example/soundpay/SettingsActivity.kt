@@ -180,6 +180,22 @@ class SettingsActivity : Activity() {
         healthBox.addView(body)
         buildVoiceStudio()
 
+        // App version, so you can tell which build is installed.
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (_: Exception) {
+            "?"
+        }
+        root.addView(
+            TextView(this).apply {
+                text = "SoundPay v$version"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(MUTED)
+            },
+            lp(px(28))
+        )
+
         val nav = withNav(this, ScrollView(this).apply { addView(root) }, 2)
         navRoot = nav
         setContentView(nav)
