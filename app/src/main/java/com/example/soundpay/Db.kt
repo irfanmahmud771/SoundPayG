@@ -1,0 +1,186 @@
+package com.example.soundpay
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.util.Locale
+
+data class Payment(
+    val id: Long,
+    val time: Long,
+    val amount: Double,
+    val outgoing: Boolean,
+    val source: String,
+    val party: String,
+    val text: String
+)
+
+private val apps = listOf(
+    "telenor" to "Easypaisa", "easypaisa" to "Easypaisa",
+    "jazz" to "JazzCash", "mobilink" to "JazzCash",
+    "hbl" to "HBL", "ubl" to "UBL", "meezan" to "Meezan",
+    "sadapay" to "SadaPay", "nayapay" to "NayaPay", "payvay" to "PayVay",
+    "alfalah" to "Alfalah", "mcb" to "MCB", "allied" to "Allied", "askari" to "Askari"
+)
+
+/** Finds which app or bank account the payment belongs to (from the app's package name, else from the text). */
+fun detectApp(pkg: String, text: String): String {
+    val p = pkg.lowercase(Locale.ROOT)
+    apps.firstOrNull { p.contains(it.first) }?.let { return it.second }
+    val t = text.lowercase(Locale.ROOT)
+    // "from your HBL A/C", "in your Easypaisa account" tells us whose account it is.
+    Regex("your\\s+([a-z]+)").findAll(t).forEach { m ->
+        val w = m.groupValues[1]
+        apps.firstOrNull { w.contains(it.first) }?.let { return it.second }
+    }
+    apps.firstOrNull { t.contains(it.first) }?.let { return it.second }
+    return "Bank"
+}
+
+/** App name as it should be pronounced. */
+fun spokenApp(a: String): String = when (a) {
+    "JazzCash" -> "Jazz Cash"
+    "Easypaisa" -> "Easy Paisa"
+    "SadaPay" -> "Sada Pay"
+    "NayaPay" -> "Naya Pay"
+    "PayVay" -> "Pay Vay"
+    else -> a
+}
+
+private val nameRe = Regex(
+    "\\b(?i:sent to|paid to|transferred to|received from|credited by|sent by|from|to)\\s+" +
+        "([A-Z][A-Za-z.'\\-]*(?:\\s+[A-Z][A-Za-z.'\\-]*)*)"
+)
+private val stopWords = setOf(
+    "iban", "bank", "limited", "ltd", "account", "a/c", "easypaisa", "jazzcash", "raast", "with", "in", "via"
+)
+
+/** Sender or recipient name from the alert text, e.g. "Irfan Mahmud". Empty if none found. */
+fun extractName(text: String): String {
+    for (m in nameRe.findAll(text)) {
+        val words = m.groupValues[1].split(Regex("\\s+"))
+            .takeWhile { it.lowercase(Locale.ROOT) !in stopWords }
+            .take(4)
+        if (words.isNotEmpty()) {
+            return words.joinToString(" ") { w ->
+                w.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
+            }
+        }
+    }
+    return ""
+}
+
+private val txRe = Regex(
+    "\\b(?:trx|txn|tx|transaction|tid|ref(?:erence)?)\\s*(?:id|no\\.?|number)?\\s*[:#.\\-]?\\s*" +
+        "([A-Za-z0-9]*[0-9][A-Za-z0-9]*)",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * Transaction ID from the alert, digits or letters+digits:
+ * "Trx ID 60310091579", "Tx ID 2215141627", "TXN ID SM20205149C92FB1". Empty if none (or too short, like "Ref:8543").
+ */
+fun extractTxId(text: String): String {
+    for (m in txRe.findAll(text)) {
+        val v = m.groupValues[1]
+        if (v.length >= 6) return v.uppercase(Locale.ROOT)
+    }
+    return ""
+}
+
+private val stampRe = Regex(
+    "\\b(?:\\d{1,2}[/\\-][A-Za-z0-9]{1,3}[/\\-]\\d{2,4}[ T,]+(?:at\\s+)?\\d{1,2}:\\d{2}:\\d{2}(?:\\s*[AaPp][Mm])?" +
+        "|\\d{4}-\\d{2}-\\d{2}[ T]+(?:at\\s+)?\\d{1,2}:\\d{2}:\\d{2})"
+)
+
+/**
+ * The date and time written in the alert, to the second ("20/12/2026 20:52:14"), reduced to letters and digits.
+ * The SMS and the app notification for one payment carry the same stamp. Empty if the alert has none.
+ */
+fun extractStamp(text: String): String {
+    val m = stampRe.find(text) ?: return ""
+    return m.value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+}
+
+fun money(d: Double): String =
+    if (d == Math.floor(d)) String.format(Locale.US, "%,.0f", d) else String.format(Locale.US, "%,.2f", d)
+
+/** Local payment history stored on the phone (SQLite). Nothing leaves the device. */
+class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "history.db", null, 4) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE pay(id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, " +
+                "amount REAL, outgoing INTEGER, source TEXT, text TEXT, party TEXT, txid TEXT, stamp TEXT)"
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE pay ADD COLUMN party TEXT")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE pay ADD COLUMN txid TEXT")
+        if (oldVersion < 4) db.execSQL("ALTER TABLE pay ADD COLUMN stamp TEXT")
+    }
+
+    fun add(
+        amount: Double, outgoing: Boolean, source: String, party: String, text: String,
+        txid: String = "", stamp: String = ""
+    ) {
+        val v = ContentValues().apply {
+            put("time", System.currentTimeMillis())
+            put("amount", amount)
+            put("outgoing", if (outgoing) 1 else 0)
+            put("source", source)
+            put("party", party)
+            put("text", text)
+            put("txid", txid)
+            put("stamp", stamp)
+        }
+        writableDatabase.insert("pay", null, v)
+    }
+
+    /** True if a payment with this transaction ID was already saved. */
+    fun hasTx(txid: String): Boolean {
+        readableDatabase.rawQuery("SELECT 1 FROM pay WHERE txid=? LIMIT 1", arrayOf(txid)).use {
+            return it.moveToFirst()
+        }
+    }
+
+    /** True if a payment with this direction + amount + date/time stamp was already saved. */
+    fun hasStamp(stampKey: String): Boolean {
+        readableDatabase.rawQuery("SELECT 1 FROM pay WHERE stamp=? LIMIT 1", arrayOf(stampKey)).use {
+            return it.moveToFirst()
+        }
+    }
+
+    fun all(limit: Int = 500): List<Payment> {
+        val out = ArrayList<Payment>()
+        readableDatabase.rawQuery(
+            "SELECT id,time,amount,outgoing,source,party,text FROM pay ORDER BY time DESC LIMIT $limit", null
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    Payment(
+                        c.getLong(0), c.getLong(1), c.getDouble(2), c.getInt(3) == 1,
+                        c.getString(4) ?: "", c.getString(5) ?: "", c.getString(6) ?: ""
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun total(outgoing: Boolean, since: Long): Double {
+        readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(amount),0) FROM pay WHERE outgoing=? AND time>=?",
+            arrayOf(if (outgoing) "1" else "0", since.toString())
+        ).use { c ->
+            c.moveToFirst()
+            return c.getDouble(0)
+        }
+    }
+
+    fun clear() {
+        writableDatabase.delete("pay", null, null)
+    }
+}

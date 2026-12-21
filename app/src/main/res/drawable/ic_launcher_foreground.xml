@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- cash notes coming out of the wallet -->
+    <path
+        android:fillColor="#C8E6C9"
+        android:pathData="M28,42 L55,35 L58,46 L31,53 Z" />
+    <path
+        android:fillColor="#A5D6A7"
+        android:pathData="M34,37 L60,37 L60,50 L34,50 Z" />
+    <path
+        android:fillColor="#66BB6A"
+        android:pathData="M44,43.5 A3,3 0 1 0 50,43.5 A3,3 0 1 0 44,43.5 Z" />
+
+    <!-- wallet -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,46 H58 A6,6 0 0 1 64,52 V72 A6,6 0 0 1 58,78 H28 A6,6 0 0 1 22,72 V52 A6,6 0 0 1 28,46 Z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M54,56 H66 A4,4 0 0 1 70,60 V64 A4,4 0 0 1 66,68 H54 Z" />
+    <path
+        android:fillColor="#1B5E20"
+        android:pathData="M61,62 A2,2 0 1 0 65,62 A2,2 0 1 0 61,62 Z" />
+
+    <!-- sound waves -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M78.24,57.76 A6,6 0 0 1 78.24,66.24" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M82.49,53.51 A12,12 0 0 1 82.49,70.49" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M86.73,49.27 A18,18 0 0 1 86.73,74.73" />
+</vector>

@@ -1,0 +1,137 @@
+package com.example.soundpay
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+
+/** Creates the voice engine, using the engine chosen in Settings (if any). */
+fun newTts(ctx: Context, onInit: TextToSpeech.OnInitListener): TextToSpeech {
+    val engine = ctx.getSharedPreferences("p", Context.MODE_PRIVATE).getString("engine", null)
+    return if (engine != null) TextToSpeech(ctx, onInit, engine) else TextToSpeech(ctx, onInit)
+}
+
+/**
+ * lang: "ur" = Urdu, "en" = English (anything else is treated as Urdu).
+ * If the phone has no Urdu voice, the message is spoken in English instead.
+ * app: spoken app/bank name (e.g. "Jazz Cash"). name: sender or recipient (may be empty).
+ * Returns a short status text for the "Last event" line.
+ */
+fun speakPayment(
+    tts: TextToSpeech,
+    lang: String,
+    amount: String,
+    outgoing: Boolean = false,
+    app: String = "Bank",
+    name: String = "",
+    ctx: Context? = null
+): String {
+    var mode = if (lang == "en") "en" else "ur"
+    var info = ""
+    if (mode == "ur") {
+        val loc = Locale("ur", "PK")
+        if (tts.isLanguageAvailable(loc) >= TextToSpeech.LANG_AVAILABLE) {
+            tts.setLanguage(loc)
+        } else {
+            mode = "en"
+            info = " urdu-voice=MISSING(spoke English)"
+        }
+    }
+    if (mode == "en") {
+        // Try several English settings, because some phones lack data for one of them.
+        var r = tts.setLanguage(Locale.US)
+        if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(Locale.ENGLISH)
+        if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(Locale.getDefault())
+        if (r < TextToSpeech.LANG_AVAILABLE) info += " voice-data=MISSING"
+    }
+
+    val who = name.trim()
+    val msg = if (mode == "ur") {
+        if (outgoing) "آپ کے $app اکاؤنٹ سے $amount روپے" +
+            (if (who.isNotEmpty()) " $who کو" else "") + " بھیج دیے گئے ہیں"
+        else "آپ کے $app اکاؤنٹ میں" +
+            (if (who.isNotEmpty()) " $who کے بھیجے ہوئے" else "") + " $amount روپے وصول ہو گئے ہیں"
+    } else {
+        if (outgoing) "From your $app account, $amount rupees sent" +
+            (if (who.isNotEmpty()) " to $who" else "")
+        else "In your $app account, $amount rupees received" +
+            (if (who.isNotEmpty()) " from $who" else "")
+    }
+
+    tts.setAudioAttributes(
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    )
+    if (ctx != null) {
+        val p = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
+        tts.setSpeechRate(p.getFloat("speed", 1.0f).coerceIn(0.3f, 3.0f))
+        tts.setPitch(p.getFloat("pitch", 1.0f).coerceIn(0.3f, 2.5f))
+        VolumeBoost.start(ctx)
+    }
+    val r = tts.speak(msg, TextToSpeech.QUEUE_ADD, null, "pay")
+    if (r != TextToSpeech.SUCCESS && ctx != null) VolumeBoost.finish(ctx)
+    return "mode=$mode speak=${if (r == TextToSpeech.SUCCESS) "ok" else "ERROR"} engine=${tts.defaultEngine}$info"
+}
+
+/** Writes any speech error into the "Last event" line so it can be seen in the app. */
+fun watchTts(tts: TextToSpeech, ctx: Context) {
+    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {}
+        override fun onDone(utteranceId: String?) { VolumeBoost.finish(ctx) }
+        override fun onError(utteranceId: String?) {
+            VolumeBoost.finish(ctx)
+            ctx.getSharedPreferences("p", Context.MODE_PRIVATE).edit()
+                .putString("last", "VOICE ERROR: the voice engine could not speak. Check Text-to-speech settings.")
+                .apply()
+        }
+    })
+}
+
+/**
+ * "Boost Alert Volume": while an announcement plays, the media volume is set to the chosen level,
+ * then put back. Several queued announcements share one boost.
+ */
+object VolumeBoost {
+    private var saved = -1
+    private var pending = 0
+    private val handler = Handler(Looper.getMainLooper())
+
+    @Synchronized
+    fun start(ctx: Context) {
+        val p = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
+        if (!p.getBoolean("boost", true)) return
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (saved < 0) saved = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        pending++
+        val target = (max * p.getInt("volume", 100).coerceIn(0, 100) / 100f).toInt().coerceIn(1, max)
+        try { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) } catch (_: Exception) {}
+        // Safety: always restore, even if the engine never reports "done".
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ restore(ctx) }, 45_000)
+    }
+
+    @Synchronized
+    fun finish(ctx: Context) {
+        if (saved < 0) return
+        if (pending > 0) pending--
+        if (pending == 0) handler.postDelayed({ restore(ctx) }, 400)
+    }
+
+    @Synchronized
+    private fun restore(ctx: Context) {
+        if (saved < 0) return
+        if (pending > 0 && handler.hasMessages(0).not()) { /* timeout case: restore anyway */ }
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try { am.setStreamVolume(AudioManager.STREAM_MUSIC, saved, 0) } catch (_: Exception) {}
+        saved = -1
+        pending = 0
+        handler.removeCallbacksAndMessages(null)
+    }
+}
