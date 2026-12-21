@@ -389,6 +389,38 @@ class SettingsActivity : Activity() {
         v.addView(pitchLabel, lp(px(18)))
         v.addView(pitchBar, lp(px(8)))
 
+        // ---- Instant alerts
+        v.addView(heading("Instant alerts"), lp(px(26)))
+        val keepRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        keepRow.addView(
+            TextView(this).apply { text = "Keep SoundPay awake"; textSize = 19f; setTextColor(INK) },
+            box(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        keepRow.addView(
+            Switch(this).apply {
+                isChecked = prefs.getBoolean("keepalive", true)
+                thumbTintList = ColorStateList.valueOf(WHITE)
+                trackTintList = ColorStateList.valueOf(DARK)
+                setOnCheckedChangeListener { _, on ->
+                    prefs.edit().putBoolean("keepalive", on).apply()
+                    PayListener.instance?.applyKeep()
+                }
+            }
+        )
+        v.addView(keepRow, lp(px(12)))
+        v.addView(
+            TextView(this).apply {
+                text = "Shows a small silent notification so the phone does not put SoundPay to sleep. " +
+                    "Payments are then read the moment they arrive."
+                textSize = 14f
+                setTextColor(MUTED)
+            },
+            lp(px(8))
+        )
+
         // ---- Test
         v.addView(
             primaryButton(this, "Test voice (Rs 500)") {

@@ -1,6 +1,11 @@
 package com.example.soundpay
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
@@ -80,10 +85,57 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     }
 
     override fun onListenerConnected() {
+        instance = this
         log("Listener connected, waiting for payments")
+        applyKeep()
+    }
+
+    /** The phone dropped the listener (common on battery savers): ask Android to connect it again at once. */
+    override fun onListenerDisconnected() {
+        log("Listener disconnected, reconnecting")
+        try {
+            requestRebind(ComponentName(this, PayListener::class.java))
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * "Instant alerts": while on, SoundPay shows a tiny silent notification. That keeps the phone from
+     * putting the app to sleep, so payment notifications are read the moment they arrive.
+     */
+    fun applyKeep() {
+        try {
+            if (!getSharedPreferences("p", MODE_PRIVATE).getBoolean("keepalive", true)) {
+                stopForeground(true)
+                return
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                getSystemService(NotificationManager::class.java).createNotificationChannel(
+                    NotificationChannel("keep", "SoundPay is listening", NotificationManager.IMPORTANCE_MIN)
+                )
+            }
+            val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "keep") else Notification.Builder(this)
+            val n = b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle("SoundPay is listening for payments")
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(2, n)
+            }
+        } catch (e: Exception) {
+            log("Instant alerts could not start: ${e.javaClass.simpleName}")
+        }
+    }
+
+    companion object {
+        @Volatile
+        var instance: PayListener? = null
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         watching = false
         tts?.shutdown()
         super.onDestroy()
