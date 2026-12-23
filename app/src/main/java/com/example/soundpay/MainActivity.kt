@@ -29,6 +29,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lock.require(this)) return
         showIcon(this)
         val prefs = getSharedPreferences("p", MODE_PRIVATE)
         // The Roman Urdu option was removed: anyone who had it now gets Urdu.

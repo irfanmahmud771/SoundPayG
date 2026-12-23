@@ -6,6 +6,9 @@ import android.app.Application
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Relay.appContext = applicationContext
+        Auth.load(this)
+        Relay.allowed = Lock.unlocked(this)
         Relay.loadConfig(this)
         // If Notification Access is on but the phone dropped the listener, reconnect it now.
         try {

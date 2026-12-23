@@ -45,6 +45,10 @@
             android:name=".ShareActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".LockActivity"
+            android:exported="false" />
+
         <service
             android:name=".LinkService"
             android:exported="false"

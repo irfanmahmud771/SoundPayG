@@ -23,6 +23,7 @@ class HistoryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lock.require(this)) return
         db = Db(this)
         showIcon(this)
         tts = newTts(this) {

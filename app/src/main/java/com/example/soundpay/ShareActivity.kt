@@ -18,6 +18,7 @@ class ShareActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lock.require(this)) return
         showIcon(this)
         val prefs = getSharedPreferences("p", MODE_PRIVATE)
         val saved = prefs.getString("share_code", null)

@@ -111,6 +111,7 @@ class LinkService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleLine(line: String, key: String, prefs: SharedPreferences) {
+        if (!Lock.unlocked(this)) return
         val o = try { JSONObject(line) } catch (_: Exception) { return }
         if (o.optString("event") != "message") return
 

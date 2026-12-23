@@ -38,6 +38,7 @@ class DevicesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lock.require(this)) return
         showIcon(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

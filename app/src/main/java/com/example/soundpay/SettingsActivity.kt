@@ -66,6 +66,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lock.require(this)) return
         showIcon(this)
 
         val root = LinearLayout(this).apply {
@@ -194,6 +195,26 @@ class SettingsActivity : Activity() {
                 setTextColor(MUTED)
             },
             lp(px(28))
+        )
+        if (Auth.required) {
+            root.addView(
+                TextView(this).apply {
+                    text = "Signed in as " + Auth.email(this@SettingsActivity)
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setTextColor(MUTED)
+                },
+                lp(px(4))
+            )
+        }
+        root.addView(
+            outlineButton(this, if (Auth.required) "Sign out" else "Lock the app", RED) {
+                stopLink(this)
+                Lock.lock(this)
+                startActivity(Intent(this, LockActivity::class.java))
+                finishAffinity()
+            },
+            lp(px(14))
         )
 
         val nav = withNav(this, ScrollView(this).apply { addView(root) }, 2)

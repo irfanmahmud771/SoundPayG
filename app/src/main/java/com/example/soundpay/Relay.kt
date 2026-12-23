@@ -55,6 +55,14 @@ object Relay {
 
     fun isFirebase(): Boolean = base != RELAY
 
+    /** False until the activation password has been entered: no connection to any server is made. */
+    @Volatile
+    var allowed: Boolean = false
+
+    private fun requireAllowed() {
+        if (!allowed) throw java.io.IOException("locked")
+    }
+
     /** Empty = the built-in server, "ntfy" = ntfy.sh, anything else = that Firebase address. */
     fun normalizeBase(raw: String): String {
         var u = raw.trim().trimEnd('/')
@@ -158,6 +166,7 @@ object Relay {
     // ------------------------------------------------------------------ transport
 
     private fun open(url: String): HttpURLConnection {
+        requireAllowed()
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 15_000
@@ -166,13 +175,25 @@ object Relay {
 
     /** Firebase: ask for the newest messages in the channel (no index needed). */
     private fun fbUrl(topic: String, limit: Int) =
-        "$base/$topic.json?orderBy=%22%24key%22&limitToLast=$limit"
+        "$base/$topic.json?orderBy=%22%24key%22&limitToLast=$limit" + fbAuth('&')
+
+    /** With account login on, every Firebase request carries the signed-in user's token. */
+    private fun fbAuth(sep: Char): String {
+        if (!Auth.required) return ""
+        val t = Auth.token(appContext) ?: throw java.io.IOException("not signed in")
+        return "${sep}auth=$t"
+    }
+
+    /** Set by App; used only to save a refreshed sign-in token. */
+    @Volatile
+    var appContext: Context? = null
 
     /**
      * Sends one encrypted message once. Returns the server time in seconds when wantTime is true
      * (otherwise the phone's time). Throws on any error.
      */
     private fun postOnce(topic: String, b64: String, wantTime: Boolean): Long {
+        requireAllowed()
         if (!isFirebase()) {
             val c = open("$base/$topic")
             try {
@@ -187,7 +208,7 @@ object Relay {
                 c.disconnect()
             }
         }
-        val c = open("$base/$topic.json")
+        val c = open("$base/$topic.json" + fbAuth('?'))
         val name: String
         try {
             c.requestMethod = "POST"
@@ -202,7 +223,7 @@ object Relay {
             c.disconnect()
         }
         if (wantTime && name.isNotEmpty()) {
-            val g = open("$base/$topic/$name/t.json")
+            val g = open("$base/$topic/$name/t.json" + fbAuth('?'))
             try {
                 if (g.responseCode == 200) {
                     val ms = g.inputStream.bufferedReader().readText().trim().toLongOrNull()
@@ -288,6 +309,7 @@ object Relay {
      * Throws on errors (RelayHttpException for HTTP errors). since: seconds; older messages are skipped.
      */
     fun stream(topic: String, since: Long, keep: () -> Boolean, onLine: (String) -> Unit) {
+        requireAllowed()
         if (!isFirebase()) {
             val c = URL("$base/$topic/json" + if (since > 0) "?since=$since" else "").openConnection() as HttpURLConnection
             c.connectTimeout = 15_000
@@ -472,7 +494,7 @@ object Relay {
         val out = StringBuilder()
         val prefs = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
         val (topic, key) = parse(newCode())!!
-        out.append("Server: ").append(if (isFirebase()) "Firebase $base" else "ntfy.sh").append("\n\n")
+        out.append("Server: ").append(if (isFirebase()) "Firebase" else "ntfy.sh").append("\n\n")
         out.append("1. Reach the relay\n   send: ")
         val t0 = System.currentTimeMillis()
         try {

@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.soundpay"
         minSdk = 24
         targetSdk = 34
-        versionCode = 23
-        versionName = "23"
+        versionCode = 26
+        versionName = "26"
     }
 
     // Same signing key for every build, so new APKs install over the old one without uninstalling.
@@ -22,6 +22,32 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+        }
+        // Release key: read from GitHub secrets (never stored in the repo). Without them the build
+        // falls back to the old key so updates still install.
+        create("release") {
+            val path = System.getenv("KEYSTORE_FILE")
+            if (!path.isNullOrEmpty() && file(path).exists()) {
+                storeFile = file(path)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            } else {
+                storeFile = file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 shrinks and renames the code, so the APK is harder to read.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

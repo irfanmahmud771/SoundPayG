@@ -157,7 +157,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         var limited = false
         while (watching) {
             val parsed = Relay.parse(prefs.getString("share_code", "") ?: "")
-            if (parsed == null) {
+            if (parsed == null || !Relay.allowed) {
                 Thread.sleep(10_000)
                 continue
             }
@@ -241,6 +241,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
+        if (!Lock.unlocked(this)) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
