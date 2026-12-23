@@ -60,7 +60,8 @@ private val stopWords = setOf(
 fun extractName(text: String): String {
     for (m in nameRe.findAll(text)) {
         val words = m.groupValues[1].split(Regex("\\s+"))
-            .takeWhile { it.lowercase(Locale.ROOT) !in stopWords }
+            // Stop at "PK" or "PK36..." too: that is the start of an IBAN account number, not part of the name.
+            .takeWhile { it.lowercase(Locale.ROOT) !in stopWords && !Regex("(?i)pk(\\d.*)?").matches(it) }
             .take(4)
         if (words.isNotEmpty()) {
             return words.joinToString(" ") { w ->

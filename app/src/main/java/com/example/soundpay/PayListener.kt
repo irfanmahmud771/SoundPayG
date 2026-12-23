@@ -130,6 +130,9 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     }
 
     companion object {
+        /** Apps whose notifications are never read (email, for example). */
+        private val ignoredApps = setOf("com.microsoft.office.outlook")
+
         @Volatile
         var instance: PayListener? = null
     }
@@ -241,6 +244,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
+        if (sbn.packageName in ignoredApps) return
         if (!Lock.unlocked(this)) return
         val n = sbn.notification ?: return
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return

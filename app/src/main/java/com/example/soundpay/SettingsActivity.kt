@@ -207,15 +207,17 @@ class SettingsActivity : Activity() {
                 lp(px(4))
             )
         }
-        root.addView(
-            outlineButton(this, if (Auth.required) "Sign out" else "Lock the app", RED) {
-                stopLink(this)
-                Lock.lock(this)
-                startActivity(Intent(this, LockActivity::class.java))
-                finishAffinity()
-            },
-            lp(px(14))
-        )
+        if (Auth.required) {
+            root.addView(
+                outlineButton(this, "Sign out", RED) {
+                    stopLink(this)
+                    Lock.lock(this)
+                    startActivity(Intent(this, LockActivity::class.java))
+                    finishAffinity()
+                },
+                lp(px(14))
+            )
+        }
 
         val nav = withNav(this, ScrollView(this).apply { addView(root) }, 2)
         navRoot = nav

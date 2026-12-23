@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.soundpay"
         minSdk = 24
         targetSdk = 34
-        versionCode = 26
-        versionName = "26"
+        versionCode = 27
+        versionName = "27"
     }
 
     // Same signing key for every build, so new APKs install over the old one without uninstalling.
