@@ -335,5 +335,11 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
         val lang = getSharedPreferences("p", MODE_PRIVATE).getString("lang", "ur") ?: "ur"
         announce(lang, amount, isOutgoing, app, name, short, card)
+
+        // Forward the original notification text, exactly as received, by SMS (SMS tab).
+        if (SmsForward.enabled(this)) {
+            val r = try { SmsForward.send(this, text) } catch (ex: Exception) { "failed ${ex.javaClass.simpleName}" }
+            trace("SMS forward: $r")
+        }
     }
 }

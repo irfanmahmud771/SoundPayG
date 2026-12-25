@@ -13,8 +13,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Wraps a screen's content with the cream background and the bottom bar (Home, Devices, Settings).
- * selected: 0, 1 or 2. An orange dot on Settings means the health check found something to fix.
+ * Wraps a screen's content with the cream background and the bottom bar (Home, Devices, SMS, Settings).
+ * selected: 0 Home, 1 Devices, 2 SMS, 3 Settings. An orange dot on Settings means the health check found something to fix.
  */
 fun withNav(a: Activity, content: View, selected: Int): View {
     val column = LinearLayout(a).apply {
@@ -34,11 +34,11 @@ fun withNav(a: Activity, content: View, selected: Int): View {
         setPadding(a.px(8), a.px(10), a.px(8), a.px(10))
     }
 
-    val labels = listOf("Home", "Devices", "Settings")
-    val icons = listOf(R.drawable.ic_home, R.drawable.ic_devices, R.drawable.ic_settings)
+    val labels = listOf("Home", "Devices", "SMS", "Settings")
+    val icons = listOf(R.drawable.ic_home, R.drawable.ic_devices, R.drawable.ic_sms, R.drawable.ic_settings)
     var badge: View? = null
 
-    for (i in 0..2) {
+    for (i in 0..3) {
         val tint = if (i == selected) GREEN else 0xFF8A8F8B.toInt()
         val item = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -53,7 +53,7 @@ fun withNav(a: Activity, content: View, selected: Int): View {
             },
             FrameLayout.LayoutParams(a.px(26), a.px(26), Gravity.CENTER)
         )
-        if (i == 2) {
+        if (i == 3) {
             val dot = View(a).apply { background = ovalBg(ORANGE) }
             frame.addView(
                 dot,
@@ -101,12 +101,13 @@ private fun goTo(a: Activity, from: Int, to: Int) {
     val cls = when (to) {
         0 -> MainActivity::class.java
         1 -> DevicesActivity::class.java
+        2 -> SmsActivity::class.java
         else -> SettingsActivity::class.java
     }
     val i = Intent(a, cls)
     i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
     if (to == 0) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     a.startActivity(i)
-    // Devices <-> Settings replace each other, so Back always returns to Home.
+    // Devices, SMS and Settings replace each other, so Back always returns to Home.
     if (from != 0 && to != 0) a.finish()
 }

@@ -219,7 +219,7 @@ class SettingsActivity : Activity() {
             )
         }
 
-        val nav = withNav(this, ScrollView(this).apply { addView(root) }, 2)
+        val nav = withNav(this, ScrollView(this).apply { addView(root) }, 3)
         navRoot = nav
         setContentView(nav)
         initTts()
