@@ -345,6 +345,12 @@ class SettingsActivity : Activity() {
         }, {
             prefs.edit().putInt("volume", maxOf(it, 10)).apply()
         })
+        val extraLabel = TextView(this).apply { textSize = 19f; setTextColor(INK) }
+        val extraBar = seek(100, prefs.getInt("extra", 50), {
+            extraLabel.text = "Extra boost: +$it% louder"
+        }, {
+            prefs.edit().putInt("extra", it).apply()
+        })
         val boost = Switch(this).apply {
             isChecked = prefs.getBoolean("boost", true)
             thumbTintList = ColorStateList.valueOf(WHITE)
@@ -354,6 +360,9 @@ class SettingsActivity : Activity() {
                 volLabel.alpha = if (on) 1f else 0.4f
                 volBar.isEnabled = on
                 volBar.alpha = if (on) 1f else 0.4f
+                extraLabel.alpha = if (on) 1f else 0.4f
+                extraBar.isEnabled = on
+                extraBar.alpha = if (on) 1f else 0.4f
             }
         }
         boostRow.addView(boost)
@@ -364,10 +373,17 @@ class SettingsActivity : Activity() {
         volBar.alpha = if (boost.isChecked) 1f else 0.4f
         v.addView(volLabel, lp(px(18)))
         v.addView(volBar, lp(px(8)))
+        extraLabel.text = "Extra boost: +${prefs.getInt("extra", 50)}% louder"
+        extraLabel.alpha = if (boost.isChecked) 1f else 0.4f
+        extraBar.isEnabled = boost.isChecked
+        extraBar.alpha = if (boost.isChecked) 1f else 0.4f
+        v.addView(extraLabel, lp(px(18)))
+        v.addView(extraBar, lp(px(8)))
         v.addView(
             TextView(this).apply {
                 text = "Temporarily sets your phone's media volume to this level while a payment is announced, " +
-                    "then puts it back."
+                    "then puts it back. Extra boost makes the voice louder than the phone's maximum " +
+                    "(very high values can sound distorted)."
                 textSize = 14f
                 setTextColor(MUTED)
             },
@@ -427,6 +443,35 @@ class SettingsActivity : Activity() {
         pitchLabel.text = "Pitch: ${"%.1f".format(Locale.US, prefs.getFloat("pitch", 1.0f))}x"
         v.addView(pitchLabel, lp(px(18)))
         v.addView(pitchBar, lp(px(8)))
+
+        // ---- Calls
+        v.addView(heading("During phone calls"), lp(px(26)))
+        val callRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        callRow.addView(
+            TextView(this).apply { text = "Wait until the call ends"; textSize = 19f; setTextColor(INK) },
+            box(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        callRow.addView(
+            Switch(this).apply {
+                isChecked = prefs.getBoolean("callhold", true)
+                thumbTintList = ColorStateList.valueOf(WHITE)
+                trackTintList = ColorStateList.valueOf(DARK)
+                setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("callhold", on).apply() }
+            }
+        )
+        v.addView(callRow, lp(px(12)))
+        v.addView(
+            TextView(this).apply {
+                text = "Payment announcements are kept in a queue while you are on a call (or the phone is ringing) " +
+                    "and are spoken one by one when the call ends."
+                textSize = 14f
+                setTextColor(MUTED)
+            },
+            lp(px(8))
+        )
 
         // ---- Instant alerts
         v.addView(heading("Instant alerts"), lp(px(26)))

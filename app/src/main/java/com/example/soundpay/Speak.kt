@@ -3,6 +3,8 @@ package com.example.soundpay
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -31,6 +33,13 @@ fun speakPayment(
     ctx: Context? = null,
     card: Boolean = false
 ): String {
+    // On a call (or the phone is ringing): keep the announcement in a queue and speak it when the call ends.
+    if (ctx != null && ctx.getSharedPreferences("p", Context.MODE_PRIVATE).getBoolean("callhold", true) &&
+        CallQueue.busy(ctx)
+    ) {
+        CallQueue.add(ctx.applicationContext) { speakPayment(tts, lang, amount, outgoing, app, name, ctx, card) }
+        return "queued: a call is in progress, will speak when it ends"
+    }
     var mode = if (lang == "en") "en" else "ur"
     var info = ""
     if (mode == "ur") {
@@ -84,7 +93,10 @@ fun speakPayment(
         tts.setPitch(p.getFloat("pitch", 1.0f).coerceIn(0.3f, 2.5f))
         VolumeBoost.start(ctx)
     }
-    val r = tts.speak(msg, TextToSpeech.QUEUE_ADD, null, "pay")
+    val params = Bundle()
+    val session = VolumeBoost.session
+    if (session != 0) params.putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, session)
+    val r = tts.speak(msg, TextToSpeech.QUEUE_ADD, params, "pay")
     if (r != TextToSpeech.SUCCESS && ctx != null) VolumeBoost.finish(ctx)
     return "mode=$mode speak=${if (r == TextToSpeech.SUCCESS) "ok" else "ERROR"} engine=${tts.defaultEngine}$info"
 }
@@ -108,6 +120,11 @@ fun watchTts(tts: TextToSpeech, ctx: Context) {
  * then put back. Several queued announcements share one boost.
  */
 object VolumeBoost {
+    private var enhancer: LoudnessEnhancer? = null
+
+    /** Audio session of the loudness boost (0 = none). The voice is played on this session. */
+    @Volatile
+    var session = 0
     private var saved = -1
     private var pending = 0
     private val handler = Handler(Looper.getMainLooper())
@@ -122,6 +139,21 @@ object VolumeBoost {
         pending++
         val target = (max * p.getInt("volume", 100).coerceIn(0, 100) / 100f).toInt().coerceIn(1, max)
         try { am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0) } catch (_: Exception) {}
+        // Extra boost above the phone's maximum: +50% means about 1.5 times the loudness (about +3.5 dB).
+        val extra = p.getInt("extra", 50).coerceIn(0, 100)
+        if (enhancer == null && extra > 0) {
+            try {
+                val id = am.generateAudioSessionId()
+                val e = LoudnessEnhancer(id)
+                e.setTargetGain((2000 * Math.log10(1.0 + extra / 100.0)).toInt()) // milli-decibels
+                e.enabled = true
+                enhancer = e
+                session = id
+            } catch (_: Exception) {
+                enhancer = null
+                session = 0
+            }
+        }
         // Safety: always restore, even if the engine never reports "done".
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ restore(ctx) }, 45_000)
@@ -140,8 +172,52 @@ object VolumeBoost {
         if (pending > 0 && handler.hasMessages(0).not()) { /* timeout case: restore anyway */ }
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         try { am.setStreamVolume(AudioManager.STREAM_MUSIC, saved, 0) } catch (_: Exception) {}
+        try { enhancer?.release() } catch (_: Exception) {}
+        enhancer = null
+        session = 0
         saved = -1
         pending = 0
         handler.removeCallbacksAndMessages(null)
+    }
+}
+
+/**
+ * Keeps announcements while the phone is busy with a call, and speaks them when the call is over.
+ * "Busy" = a phone call, a voice/video call in another app, or the phone ringing.
+ */
+object CallQueue {
+    private class Job(val time: Long, val run: () -> Unit)
+
+    private val items = ArrayList<Job>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var polling = false
+
+    fun busy(ctx: Context): Boolean {
+        val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION ||
+            mode == AudioManager.MODE_RINGTONE
+    }
+
+    @Synchronized
+    fun add(ctx: Context, run: () -> Unit) {
+        items.add(Job(System.currentTimeMillis(), run))
+        if (!polling) {
+            polling = true
+            handler.postDelayed({ tick(ctx) }, 2000)
+        }
+    }
+
+    @Synchronized
+    private fun tick(ctx: Context) {
+        if (busy(ctx)) {
+            handler.postDelayed({ tick(ctx) }, 2000)
+            return
+        }
+        val now = System.currentTimeMillis()
+        val todo = items.toList()
+        items.clear()
+        polling = false
+        // Alerts older than an hour are dropped; the rest are spoken in order.
+        todo.filter { now - it.time < 3_600_000 }.forEach { it.run() }
     }
 }
