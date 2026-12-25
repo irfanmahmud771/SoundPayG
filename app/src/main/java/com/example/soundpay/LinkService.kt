@@ -170,7 +170,7 @@ class LinkService : Service(), TextToSpeech.OnInitListener {
         val fresh = System.currentTimeMillis() / 1000 - time < 600
         if (fresh && ready) {
             val lang = prefs.getString("lang", "ur") ?: "ur"
-            tts?.let { speakPayment(it, lang, amount, outgoing, spokenApp(app), name, this) }
+            tts?.let { speakPayment(it, lang, amount, outgoing, spokenApp(app), name, this, p.optBoolean("c")) }
         }
         prefs.edit().putString(
             "last",

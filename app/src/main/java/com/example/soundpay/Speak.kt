@@ -28,7 +28,8 @@ fun speakPayment(
     outgoing: Boolean = false,
     app: String = "Bank",
     name: String = "",
-    ctx: Context? = null
+    ctx: Context? = null,
+    card: Boolean = false
 ): String {
     var mode = if (lang == "en") "en" else "ur"
     var info = ""
@@ -50,7 +51,16 @@ fun speakPayment(
     }
 
     val who = name.trim()
-    val msg = if (mode == "ur") {
+    val msg = if (card && !outgoing && mode == "ur") {
+        // card bill payment received
+        "آپ کے $app کریڈٹ کارڈ کی $amount روپے کی ادائیگی وصول ہو گئی ہے"
+    } else if (card && !outgoing) {
+        "Your $app credit card payment of $amount rupees has been received"
+    } else if (card && mode == "ur") {
+        "آپ کے $app کارڈ سے $amount روپے" + (if (who.isNotEmpty()) " $who پر" else "") + " خرچ ہو گئے ہیں"
+    } else if (card) {
+        "Your $app card was used for $amount rupees" + (if (who.isNotEmpty()) " at $who" else "")
+    } else if (mode == "ur") {
         if (outgoing) "آپ کے $app اکاؤنٹ سے $amount روپے" +
             (if (who.isNotEmpty()) " $who کو" else "") + " بھیج دیے گئے ہیں"
         else "آپ کے $app اکاؤنٹ میں" +

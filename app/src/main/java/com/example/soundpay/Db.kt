@@ -56,18 +56,51 @@ private val stopWords = setOf(
     "iban", "bank", "limited", "ltd", "account", "a/c", "easypaisa", "jazzcash", "raast", "with", "in", "via"
 )
 
-/** Sender or recipient name from the alert text, e.g. "Irfan Mahmud". Empty if none found. */
+private val cardWord = Regex("(?i)\\bcard\\b")
+private val spendWord = Regex("(?i)(used for|spent|purchase|charged)")
+
+private val payWord = Regex("(?i)\\bpayment\\b")
+
+/**
+ * True for a card alert: a purchase ("Your Bank Alfalah card (29999) used for PKR 1,836.00 ...") or a card bill
+ * payment ("Your Bank Alfalah Credit Card payment for the amount 29595.00 has been received ...").
+ */
+fun isCardSpend(text: String): Boolean =
+    cardWord.containsMatchIn(text) && (spendWord.containsMatchIn(text) || payWord.containsMatchIn(text))
+
+private val pkWord = Regex("(?i)pk(\\d.*)?")
+
+// Card spending: "card (29999) used for PKR 1,836.00 on 25/12/2026 at 02:49 at CrispyCrust RAWLPNDI PK."
+private val merchantRe = Regex(
+    "(?i:\\bused for\\b|\\bspent\\b|\\bpurchase\\b|\\bcharged\\b)[^\\n]*?\\bat\\s+" +
+        "([A-Z][A-Za-z0-9&.'\\-]*(?:\\s+[A-Z][A-Za-z0-9&.'\\-]*)*)"
+)
+
+/** Takes the words of a name and stops where the name ends (bank words, an IBAN "PK...", a full stop). */
+private fun nameWords(group: String): List<String> {
+    val out = ArrayList<String>()
+    for (w in group.split(Regex("\\s+"))) {
+        val bare = w.trimEnd('.')
+        if (bare.isEmpty() || bare.lowercase(Locale.ROOT) in stopWords || pkWord.matches(bare)) break
+        out.add(bare)
+        if (w.endsWith(".") && w.length > 2) break // the sentence ended here
+        if (out.size == 4) break
+    }
+    return out
+}
+
+private fun title(words: List<String>) =
+    words.joinToString(" ") { w -> w.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() } }
+
+/** Sender, recipient or shop name from the alert text, e.g. "Irfan Mahmud". Empty if none found. */
 fun extractName(text: String): String {
+    merchantRe.find(text)?.let { m ->
+        val words = nameWords(m.groupValues[1])
+        if (words.isNotEmpty()) return title(words)
+    }
     for (m in nameRe.findAll(text)) {
-        val words = m.groupValues[1].split(Regex("\\s+"))
-            // Stop at "PK" or "PK36..." too: that is the start of an IBAN account number, not part of the name.
-            .takeWhile { it.lowercase(Locale.ROOT) !in stopWords && !Regex("(?i)pk(\\d.*)?").matches(it) }
-            .take(4)
-        if (words.isNotEmpty()) {
-            return words.joinToString(" ") { w ->
-                w.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
-            }
-        }
+        val words = nameWords(m.groupValues[1])
+        if (words.isNotEmpty()) return title(words)
     }
     return ""
 }

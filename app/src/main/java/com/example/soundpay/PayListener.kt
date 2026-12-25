@@ -33,13 +33,19 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         RegexOption.IGNORE_CASE
     )
     private val outgoing = Regex(
-        "(sent|debited|paid to|paid|transferred|withdrawn)",
+        "(sent|debited|paid to|paid|transferred|withdrawn|used for|spent|purchase|charged)",
         RegexOption.IGNORE_CASE
     )
 
     // "Rs 5", "Rs. 5.0", "PKR 2,000", "PKR.5.00", "rupees 100"
     private val amountBefore = Regex(
         "\\b(?:rs|pkr|rupees)\\.?\\s*:?\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)",
+        RegexOption.IGNORE_CASE
+    )
+
+    // "for the amount 29595.00", "amount of 500"
+    private val amountWord = Regex(
+        "\\bamount\\s*(?:of\\s*)?:?\\s*([0-9][0-9,]*(?:\\.[0-9]+)?)",
         RegexOption.IGNORE_CASE
     )
 
@@ -196,13 +202,13 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     }
 
     /** Speaks the payment. If the voice engine fails, restarts it and tries once more. */
-    private fun announce(lang: String, amount: String, isOutgoing: Boolean, app: String, name: String, short: String) {
+    private fun announce(lang: String, amount: String, isOutgoing: Boolean, app: String, name: String, short: String, card: Boolean = false) {
         val tag = if (isOutgoing) "SENT" else "RECEIVED"
         fun report(r: String) = log("SPOKE $tag Rs $amount app=$app name=$name [$r] $short")
 
         val t = tts
         if (ready && t != null && prefEngine() == usedEngine) {
-            val r = speakPayment(t, lang, amount, isOutgoing, spokenApp(app), name, this)
+            val r = speakPayment(t, lang, amount, isOutgoing, spokenApp(app), name, this, card)
             if (!r.contains("speak=ERROR")) {
                 report(r)
                 return
@@ -210,7 +216,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         }
         // The voice engine stopped or was changed: restart it, then speak.
         pending = {
-            tts?.let { report("retry: " + speakPayment(it, lang, amount, isOutgoing, spokenApp(app), name, this)) }
+            tts?.let { report("retry: " + speakPayment(it, lang, amount, isOutgoing, spokenApp(app), name, this, card)) }
         }
         startTts()
     }
@@ -258,7 +264,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
         val isIncoming = incoming.containsMatchIn(text)
         val isOutgoing = !isIncoming && outgoing.containsMatchIn(text)
-        val raw = (amountBefore.find(text) ?: amountAfter.find(text))?.groupValues?.get(1)
+        val raw = (amountBefore.find(text) ?: amountAfter.find(text) ?: amountWord.find(text))?.groupValues?.get(1)
         if (raw == null && !isIncoming && !isOutgoing) return
 
         val short = "${sbn.packageName}: ${text.take(120)}"
@@ -293,9 +299,10 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         }
 
         // Send an encrypted copy to the linked phone (only if sharing is switched on).
-        Relay.push(this, amount, isOutgoing, app, name, txid)
+        val card = isCardSpend(text)
+        Relay.push(this, amount, isOutgoing, app, name, txid, card)
 
         val lang = getSharedPreferences("p", MODE_PRIVATE).getString("lang", "ur") ?: "ur"
-        announce(lang, amount, isOutgoing, app, name, short)
+        announce(lang, amount, isOutgoing, app, name, short, card)
     }
 }
