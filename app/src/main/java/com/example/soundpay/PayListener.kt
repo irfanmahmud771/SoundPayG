@@ -33,7 +33,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         RegexOption.IGNORE_CASE
     )
     private val outgoing = Regex(
-        "(sent|debited|paid to|paid|transferred|withdrawn|used for|spent|purchase|charged)",
+        "(sent|debited|paid to|paid|transferred|withdrawn|used for|spent|purchase|charged|transaction of|withdrawal|swiped)",
         RegexOption.IGNORE_CASE
     )
 
@@ -57,6 +57,36 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
     private fun log(s: String) {
         getSharedPreferences("p", MODE_PRIVATE).edit().putString("last", s).apply()
+        trace(s)
+    }
+
+    /** Keeps the last 40 events (shown in Home > Event log) so a missed alert can be explained. */
+    private fun trace(s: String) {
+        val p = getSharedPreferences("p", MODE_PRIVATE)
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val lines = (p.getString("events", "") ?: "").split("\n").filter { it.isNotBlank() }.takeLast(39) +
+            "$time ${s.replace("\n", " ").take(180)}"
+        p.edit().putString("events", lines.joinToString("\n")).apply()
+    }
+
+    private val paymentLike = Regex("(?i)(pkr|rupee|\\brs\\b|amount|a/c|card|debit|credit)")
+
+    /** All the readable text of a notification: title, text, long text, sub text, list lines and chat messages. */
+    private fun fullText(e: android.os.Bundle): String {
+        val parts = ArrayList<CharSequence?>()
+        parts.add(e.getCharSequence(Notification.EXTRA_TITLE))
+        parts.add(e.getCharSequence(Notification.EXTRA_TEXT))
+        parts.add(e.getCharSequence(Notification.EXTRA_BIG_TEXT))
+        parts.add(e.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        try {
+            e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { parts.add(it) }
+            @Suppress("DEPRECATION")
+            e.getParcelableArray(Notification.EXTRA_MESSAGES)?.forEach {
+                (it as? android.os.Bundle)?.getCharSequence("text")?.let { t -> parts.add(t) }
+            }
+        } catch (_: Exception) {
+        }
+        return parts.filterNotNull().map { it.toString() }.filter { it.isNotBlank() }.distinct().joinToString(" ")
     }
 
     private fun prefEngine(): String? = getSharedPreferences("p", MODE_PRIVATE).getString("engine", null)
@@ -253,14 +283,15 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         if (sbn.packageName in ignoredApps) return
         if (!Lock.unlocked(this)) return
         val n = sbn.notification ?: return
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
         val e = n.extras
-        val text = listOfNotNull(
-            e.getCharSequence(Notification.EXTRA_TITLE),
-            e.getCharSequence(Notification.EXTRA_TEXT),
-            e.getCharSequence(Notification.EXTRA_BIG_TEXT)
-        ).joinToString(" ")
+        val text = fullText(e)
+        val like = paymentLike.containsMatchIn(text)
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+            if (like) trace("${sbn.packageName}: skipped (group summary) ${text.take(80)}")
+            return
+        }
+        if (like) trace("${sbn.packageName}: seen ${text.take(120)}")
 
         val isIncoming = incoming.containsMatchIn(text)
         val isOutgoing = !isIncoming && outgoing.containsMatchIn(text)

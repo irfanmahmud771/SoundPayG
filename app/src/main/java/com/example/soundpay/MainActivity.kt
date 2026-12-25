@@ -1,6 +1,7 @@
 package com.example.soundpay
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
@@ -122,6 +123,26 @@ class MainActivity : Activity() {
         )
         last = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
         root.addView(last)
+        root.addView(
+            outlineButton(this, "Event log (why an alert was missed)") {
+                val log = getSharedPreferences("p", MODE_PRIVATE).getString("events", "")
+                    .orEmpty().ifBlank { "No events yet." }
+                AlertDialog.Builder(this)
+                    .setTitle("Event log")
+                    .setMessage(log)
+                    .setPositiveButton("OK", null)
+                    .setNeutralButton("Share") { _, _ ->
+                        startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, log),
+                                "Share event log"
+                            )
+                        )
+                    }
+                    .show()
+            },
+            lp(px(14))
+        )
 
         val nav = withNav(this, ScrollView(this).apply { addView(root) }, 0)
         navRoot = nav

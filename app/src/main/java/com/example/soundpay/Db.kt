@@ -57,7 +57,7 @@ private val stopWords = setOf(
 )
 
 private val cardWord = Regex("(?i)\\bcard\\b")
-private val spendWord = Regex("(?i)(used for|spent|purchase|charged)")
+private val spendWord = Regex("(?i)(used for|spent|purchase|charged|transaction of|swiped)")
 
 private val payWord = Regex("(?i)\\bpayment\\b")
 
@@ -72,7 +72,7 @@ private val pkWord = Regex("(?i)pk(\\d.*)?")
 
 // Card spending: "card (29999) used for PKR 1,836.00 on 25/12/2026 at 02:49 at CrispyCrust RAWLPNDI PK."
 private val merchantRe = Regex(
-    "(?i:\\bused for\\b|\\bspent\\b|\\bpurchase\\b|\\bcharged\\b)[^\\n]*?\\bat\\s+" +
+    "(?i:\\bused for\\b|\\bspent\\b|\\bpurchase\\b|\\bcharged\\b|\\bswiped\\b)[^\\n]*?\\bat\\s+" +
         "([A-Z][A-Za-z0-9&.'\\-]*(?:\\s+[A-Z][A-Za-z0-9&.'\\-]*)*)"
 )
 
