@@ -76,6 +76,7 @@ fun txCard(ctx: Context, p: Payment, onReplay: () -> Unit): View {
     middle.addView(
         TextView(ctx).apply {
             text = when {
+                p.outgoing && isAtm(p.text) -> "ATM Withdrawal"
                 p.party.isNotEmpty() && p.outgoing -> "To ${p.party}"
                 p.party.isNotEmpty() -> "From ${p.party}"
                 p.outgoing -> "Payment sent"

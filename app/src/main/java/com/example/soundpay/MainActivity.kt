@@ -131,6 +131,10 @@ class MainActivity : Activity() {
                     .setTitle("Event log")
                     .setMessage(log)
                     .setPositiveButton("OK", null)
+                    .setNegativeButton("Clear") { _, _ ->
+                        getSharedPreferences("p", MODE_PRIVATE).edit().remove("events").apply()
+                        android.widget.Toast.makeText(this, "Event log cleared", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                     .setNeutralButton("Share") { _, _ ->
                         startActivity(
                             Intent.createChooser(
