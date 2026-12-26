@@ -34,6 +34,7 @@ fun detectApp(pkg: String, text: String): String {
         val w = m.groupValues[1]
         apps.firstOrNull { w.contains(it.first) }?.let { return it.second }
     }
+    if (Regex("\\babl\\b").containsMatchIn(t)) return "Allied"
     apps.firstOrNull { t.contains(it.first) }?.let { return it.second }
     return "Bank"
 }
@@ -67,6 +68,12 @@ private val payWord = Regex("(?i)\\bpayment\\b")
  */
 fun isCardSpend(text: String): Boolean =
     cardWord.containsMatchIn(text) && (spendWord.containsMatchIn(text) || payWord.containsMatchIn(text))
+
+private val atmWord = Regex("(?i)\\batm\\b")
+private val cashWord = Regex("(?i)(withdraw|cash)")
+
+/** True for an ATM cash withdrawal alert ("... debited with PKR 3,000.00 ... for ATM Cash Withdrawal"). */
+fun isAtm(text: String): Boolean = atmWord.containsMatchIn(text) && cashWord.containsMatchIn(text)
 
 private val pkWord = Regex("(?i)pk(\\d.*)?")
 

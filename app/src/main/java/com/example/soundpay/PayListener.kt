@@ -232,13 +232,13 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     }
 
     /** Speaks the payment. If the voice engine fails, restarts it and tries once more. */
-    private fun announce(lang: String, amount: String, isOutgoing: Boolean, app: String, name: String, short: String, card: Boolean = false) {
+    private fun announce(lang: String, amount: String, isOutgoing: Boolean, app: String, name: String, short: String, card: Boolean = false, atm: Boolean = false) {
         val tag = if (isOutgoing) "SENT" else "RECEIVED"
         fun report(r: String) = log("SPOKE $tag Rs $amount app=$app name=$name [$r] $short")
 
         val t = tts
         if (ready && t != null && prefEngine() == usedEngine) {
-            val r = speakPayment(t, lang, amount, isOutgoing, spokenApp(app), name, this, card)
+            val r = speakPayment(t, lang, amount, isOutgoing, spokenApp(app), name, this, card, atm)
             if (!r.contains("speak=ERROR")) {
                 report(r)
                 return
@@ -246,7 +246,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         }
         // The voice engine stopped or was changed: restart it, then speak.
         pending = {
-            tts?.let { report("retry: " + speakPayment(it, lang, amount, isOutgoing, spokenApp(app), name, this, card)) }
+            tts?.let { report("retry: " + speakPayment(it, lang, amount, isOutgoing, spokenApp(app), name, this, card, atm)) }
         }
         startTts()
     }
@@ -263,12 +263,12 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         key: String, txid: String, stampKey: String, pkg: String, app: String, now: Long, db: Db
     ): String? {
         // Same reference number, or the same date+time to the second: the same payment, however late it arrives.
-        if (txid.isNotEmpty() && db.hasTx(txid)) return "same transaction ID $txid"
+        if (txid.isNotEmpty() && db.hasTx(txid)) return "same amount and reference number"
         if (stampKey.isNotEmpty() && db.hasStamp(stampKey)) return "same date and time stamp"
         recent.removeAll { now - it.time > 300_000 }
         for (r in recent) {
             if (r.key != key) continue
-            if (txid.isNotEmpty() && txid == r.txid) return "same transaction ID $txid"
+            if (txid.isNotEmpty() && txid == r.txid) return "same amount and reference number"
             val sameApp = app == r.app || app == "Bank" || r.app == "Bank"
             if (r.pkg != pkg && sameApp) return "already announced from another source (SMS / app)"
             if (r.pkg == pkg && (txid.isEmpty() || r.txid.isEmpty()) && now - r.time < 15_000) {
@@ -313,28 +313,31 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         val now = System.currentTimeMillis()
 
         val stampKey = if (stamp.isEmpty()) "" else "$key|$stamp"
-        val why = duplicateReason(key, txid, stampKey, sbn.packageName, app, now, db)
+        // Reference number together with direction and amount: the same ref with another amount is a new payment.
+        val refKey = if (txid.isEmpty()) "" else "$key|$txid"
+        val why = duplicateReason(key, refKey, stampKey, sbn.packageName, app, now, db)
         if (why != null) {
             log("IGNORED (duplicate: $why) $short")
             return
         }
-        recent.add(Recent(key, now, txid, sbn.packageName, app))
+        recent.add(Recent(key, now, refKey, sbn.packageName, app))
 
         val name = extractName(text)
 
         // Save to the history on this phone.
         try {
-            db.add(amount.toDoubleOrNull() ?: 0.0, isOutgoing, app, name, text.take(200), txid, stampKey)
+            db.add(amount.toDoubleOrNull() ?: 0.0, isOutgoing, app, name, text.take(200), refKey, stampKey)
         } catch (ex: Exception) {
             log("Could not save history: ${ex.message}")
         }
 
         // Send an encrypted copy to the linked phone (only if sharing is switched on).
         val card = isCardSpend(text)
-        Relay.push(this, amount, isOutgoing, app, name, txid, card)
+        val atm = isOutgoing && isAtm(text)
+        Relay.push(this, amount, isOutgoing, app, name, txid, card, atm)
 
         val lang = getSharedPreferences("p", MODE_PRIVATE).getString("lang", "ur") ?: "ur"
-        announce(lang, amount, isOutgoing, app, name, short, card)
+        announce(lang, amount, isOutgoing, app, name, short, card, atm)
 
         // Forward the original notification text, exactly as received, by SMS (SMS tab).
         if (SmsForward.enabled(this)) {

@@ -31,13 +31,14 @@ fun speakPayment(
     app: String = "Bank",
     name: String = "",
     ctx: Context? = null,
-    card: Boolean = false
+    card: Boolean = false,
+    atm: Boolean = false
 ): String {
     // On a call (or the phone is ringing): keep the announcement in a queue and speak it when the call ends.
     if (ctx != null && ctx.getSharedPreferences("p", Context.MODE_PRIVATE).getBoolean("callhold", true) &&
         CallQueue.busy(ctx)
     ) {
-        CallQueue.add(ctx.applicationContext) { speakPayment(tts, lang, amount, outgoing, app, name, ctx, card) }
+        CallQueue.add(ctx.applicationContext) { speakPayment(tts, lang, amount, outgoing, app, name, ctx, card, atm) }
         return "queued: a call is in progress, will speak when it ends"
     }
     var mode = if (lang == "en") "en" else "ur"
@@ -60,7 +61,11 @@ fun speakPayment(
     }
 
     val who = name.trim()
-    val msg = if (card && !outgoing && mode == "ur") {
+    val msg = if (atm && outgoing && mode == "ur") {
+        "آپ کے $app اکاؤنٹ سے اے ٹی ایم کے ذریعے $amount روپے نکالے گئے ہیں"
+    } else if (atm && outgoing) {
+        "From your $app account, $amount rupees were withdrawn at an ATM"
+    } else if (card && !outgoing && mode == "ur") {
         // card bill payment received
         "آپ کے $app کریڈٹ کارڈ کی $amount روپے کی ادائیگی وصول ہو گئی ہے"
     } else if (card && !outgoing) {

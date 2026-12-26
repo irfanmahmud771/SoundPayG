@@ -39,7 +39,7 @@ fun replayPayment(ctx: Context, tts: TextToSpeech?, ready: Boolean, p: Payment) 
         return
     }
     val lang = ctx.getSharedPreferences("p", Context.MODE_PRIVATE).getString("lang", "ur") ?: "ur"
-    val r = speakPayment(tts, lang, speakText(p.amount), p.outgoing, spokenApp(p.source), p.party, ctx, isCardSpend(p.text))
+    val r = speakPayment(tts, lang, speakText(p.amount), p.outgoing, spokenApp(p.source), p.party, ctx, isCardSpend(p.text), p.outgoing && isAtm(p.text))
     if (r.contains("ERROR")) {
         Toast.makeText(ctx, "The voice engine could not speak. See Settings > Tips.", Toast.LENGTH_LONG).show()
     }

@@ -367,12 +367,12 @@ object Relay {
     // ------------------------------------------------------------------ messages
 
     /** Sends one payment event (encrypted) to the linked phone, if sharing is on. */
-    fun push(ctx: Context, amount: String, outgoing: Boolean, app: String, name: String, txid: String, card: Boolean = false) {
+    fun push(ctx: Context, amount: String, outgoing: Boolean, app: String, name: String, txid: String, card: Boolean = false, atm: Boolean = false) {
         val saved = ctx.getSharedPreferences("p", Context.MODE_PRIVATE).getString("share_code", null) ?: return
         val (topic, key) = parse(saved) ?: return
         val json = JSONObject()
             .put("a", amount).put("o", outgoing).put("app", app).put("n", name).put("t", txid)
-            .put("sn", myName(ctx)).put("c", card)
+            .put("sn", myName(ctx)).put("c", card).put("x", atm)
             .toString()
         Thread { post(topic, key, json, 3) }.start()
     }
