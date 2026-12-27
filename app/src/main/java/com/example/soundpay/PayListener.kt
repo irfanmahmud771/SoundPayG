@@ -33,7 +33,7 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
         RegexOption.IGNORE_CASE
     )
     private val outgoing = Regex(
-        "(sent|debited|paid to|paid|transferred|withdrawn|used for|spent|purchase|charged|transaction of|withdrawal|swiped)",
+        "(sent|debited|paid to|paid|transferred|withdrawn|used for|spent|purchase|charged|transaction of|withdrawal|swiped|payment of|has been made)",
         RegexOption.IGNORE_CASE
     )
 
