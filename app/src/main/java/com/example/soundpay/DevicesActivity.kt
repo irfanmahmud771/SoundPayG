@@ -112,6 +112,7 @@ class DevicesActivity : Activity() {
         root.addView(outlineButton(this, "Refresh connected devices") { loadDevices() }, lp(px(10)))
         root.addView(outlineButton(this, "Check relay (find problems)") { checkRelay() }, lp(px(10)))
         root.addView(outlineButton(this, "Relay server (Firebase)") { relayServer() }, lp(px(10)))
+        root.addView(outlineButton(this, "Shared alerts (last 20)") { sharedLog() }, lp(px(10)))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list, lp(px(4)))
 
@@ -320,6 +321,18 @@ class DevicesActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun sharedLog() {
+        val log = getSharedPreferences("p", MODE_PRIVATE).getString("shared_log", "").orEmpty()
+        AlertDialog.Builder(this)
+            .setTitle("Shared alerts")
+            .setMessage(log.ifBlank { "Nothing shared yet from this phone." })
+            .setPositiveButton("OK", null)
+            .setNegativeButton("Clear") { _, _ ->
+                getSharedPreferences("p", MODE_PRIVATE).edit().remove("shared_log").apply()
+            }
+            .show()
     }
 
     private fun relayServer() {

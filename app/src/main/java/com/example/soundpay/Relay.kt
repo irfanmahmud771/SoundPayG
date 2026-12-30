@@ -374,7 +374,63 @@ object Relay {
             .put("a", amount).put("o", outgoing).put("app", app).put("n", name).put("t", txid)
             .put("sn", myName(ctx)).put("c", card).put("x", atm)
             .toString()
-        Thread { post(topic, key, json, 3) }.start()
+        Thread {
+            val t = post(topic, key, json, 3)
+            val what = (if (outgoing) "SENT" else "RECEIVED") + " Rs $amount " + app
+            val line = if (t >= 0) "$what: shared OK" else "$what: share FAILED ($lastProblem)"
+            addLogLine(ctx, "shared_log", 20, line, true)
+            addLogLine(ctx, "events", 40, "SHARED $line")
+            if (t >= 0) cleanup(ctx, topic)
+        }.start()
+    }
+
+    private const val KEEP_MS = 15L * 24 * 3600 * 1000
+    private const val PUSH_CHARS = "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz"
+
+    /** Firebase push ids start with 8 characters that encode the creation time; this builds that prefix for a time. */
+    private fun pushPrefix(ms: Long): String {
+        var n = ms
+        val out = CharArray(8)
+        for (i in 7 downTo 0) { out[i] = PUSH_CHARS[(n % 64).toInt()]; n /= 64 }
+        return String(out)
+    }
+
+    /**
+     * Firebase only: deletes shared messages older than 15 days (at most 50 per run, once a day).
+     * Needs the delete rule published in Firebase (see the rules given with this version).
+     */
+    fun cleanup(ctx: Context, topic: String) {
+        if (!isFirebase() || !allowed) return
+        val prefs = ctx.getSharedPreferences("p", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("clean_at", 0L) < 24L * 3600 * 1000) return
+        try {
+            val end = pushPrefix(now - KEEP_MS)
+            val g = open("$base/$topic.json?orderBy=%22%24key%22&endAt=%22$end%22&limitToFirst=50" + fbAuth('&'))
+            val keys = ArrayList<String>()
+            try {
+                if (g.responseCode != 200) throw RelayHttpException(g.responseCode)
+                val j = JSONObject(g.inputStream.bufferedReader().readText().ifBlank { "{}" })
+                j.keys().forEach { keys.add(it) }
+            } finally {
+                g.disconnect()
+            }
+            var deleted = 0
+            for (k in keys) {
+                val d = open("$base/$topic/$k.json" + fbAuth('?'))
+                try {
+                    d.requestMethod = "DELETE"
+                    if (d.responseCode in 200..299) deleted++
+                } finally {
+                    d.disconnect()
+                }
+            }
+            if (keys.size < 50) prefs.edit().putLong("clean_at", now).apply() // done for today; else continue next time
+            if (keys.isNotEmpty()) addLogLine(ctx, "events", 40, "CLEANUP deleted $deleted old shared messages (15+ days)")
+        } catch (e: Exception) {
+            addLogLine(ctx, "events", 40, "CLEANUP failed: ${e.javaClass.simpleName} ${(e as? RelayHttpException)?.code ?: ""}")
+            prefs.edit().putLong("clean_at", now - 20L * 3600 * 1000).apply() // try again in about 4 hours
+        }
     }
 
     /** A random id that identifies this phone in the "Connected devices" list. */

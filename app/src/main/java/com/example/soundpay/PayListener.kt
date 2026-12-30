@@ -61,13 +61,14 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     }
 
     /** Keeps the last 40 events (shown in Home > Event log) so a missed alert can be explained. */
-    private fun trace(s: String) {
-        val p = getSharedPreferences("p", MODE_PRIVATE)
-        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
-        val lines = (p.getString("events", "") ?: "").split("\n").filter { it.isNotBlank() }.takeLast(39) +
-            "$time ${s.replace("\n", " ").take(180)}"
-        p.edit().putString("events", lines.joinToString("\n")).apply()
-    }
+    private fun trace(s: String) = addLogLine(this, "events", 40, s)
+
+    // One-time-password messages are never read, shared, saved or forwarded. A finished payment that only carries
+    // a "never share your OTP" warning still passes, because it says the payment has been made.
+    private val otpWord = Regex("(?i)(\\botp\\b|one[- ]?time (password|pin|code)|verification code|security code)")
+    private val doneWord = Regex(
+        "(?i)(has been (debited|credited|received|charged|made|sent|paid|transferred|withdrawn)|debited with|credited with|used for)"
+    )
 
     private val paymentLike = Regex("(?i)(pkr|rupee|\\brs\\b|amount|a/c|card|debit|credit)")
 
@@ -286,6 +287,10 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
 
         val e = n.extras
         val text = fullText(e)
+        if (otpWord.containsMatchIn(text) && !doneWord.containsMatchIn(text)) {
+            trace("${sbn.packageName}: IGNORED (OTP message, text hidden)")
+            return
+        }
         val like = paymentLike.containsMatchIn(text)
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
             if (like) trace("${sbn.packageName}: skipped (group summary) ${text.take(80)}")
