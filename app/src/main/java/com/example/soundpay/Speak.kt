@@ -18,8 +18,10 @@ fun newTts(ctx: Context, onInit: TextToSpeech.OnInitListener): TextToSpeech {
 }
 
 /**
- * lang: "ur" = Urdu, "en" = English (anything else is treated as Urdu).
- * If the phone has no Urdu voice, the message is spoken in English instead.
+ * lang: "ur" = Urdu, "en" = English, "pa" = Roman Punjabi, "sd" = Roman Sindhi (anything else is Urdu).
+ * Punjabi and Sindhi are written in Roman (Latin) letters and spoken with the English voice, because the
+ * phone has no dedicated Punjabi/Sindhi voice for the script used in Pakistan. If the phone has no Urdu
+ * voice, an Urdu message is spoken in English instead.
  * app: spoken app/bank name (e.g. "Jazz Cash"). name: sender or recipient (may be empty).
  * Returns a short status text for the "Last event" line.
  */
@@ -41,7 +43,8 @@ fun speakPayment(
         CallQueue.add(ctx.applicationContext) { speakPayment(tts, lang, amount, outgoing, app, name, ctx, card, atm) }
         return "queued: a call is in progress, will speak when it ends"
     }
-    var mode = if (lang == "en") "en" else "ur"
+    // mode picks the wording below; voice picks which TTS locale actually speaks it.
+    var mode = if (lang == "pa" || lang == "sd") lang else if (lang == "en") "en" else "ur"
     var info = ""
     if (mode == "ur") {
         val loc = Locale("ur", "PK")
@@ -52,8 +55,9 @@ fun speakPayment(
             info = " urdu-voice=MISSING(spoke English)"
         }
     }
-    if (mode == "en") {
-        // Try several English settings, because some phones lack data for one of them.
+    if (mode != "ur") {
+        // Punjabi (Roman) and Sindhi (Roman) are read with the English voice, since the phone has no
+        // separate voice for them in the script used here.
         var r = tts.setLanguage(Locale.US)
         if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(Locale.ENGLISH)
         if (r < TextToSpeech.LANG_AVAILABLE) r = tts.setLanguage(Locale.getDefault())
@@ -61,19 +65,41 @@ fun speakPayment(
     }
 
     val who = name.trim()
-    val msg = if (atm && outgoing && mode == "ur") {
+    val msg = if (atm && outgoing && mode == "pa") {
+        "Tuhade $app account cho ATM raahi $amount rupaye kadhe gaye ne"
+    } else if (atm && outgoing && mode == "sd") {
+        "Tawhan jo $app account mai ATM zariye $amount rupya kadhyo wiyo aahay"
+    } else if (atm && outgoing && mode == "ur") {
         "آپ کے $app اکاؤنٹ سے اے ٹی ایم کے ذریعے $amount روپے نکالے گئے ہیں"
     } else if (atm && outgoing) {
         "From your $app account, $amount rupees were withdrawn at an ATM"
+    } else if (card && !outgoing && mode == "pa") {
+        "Tuhade $app credit card di $amount rupaye di payment mil gayi ae"
+    } else if (card && !outgoing && mode == "sd") {
+        "Tawhan jo $app credit card ji $amount rupya ji payment mil wiyi aahay"
     } else if (card && !outgoing && mode == "ur") {
         // card bill payment received
         "آپ کے $app کریڈٹ کارڈ کی $amount روپے کی ادائیگی وصول ہو گئی ہے"
     } else if (card && !outgoing) {
         "Your $app credit card payment of $amount rupees has been received"
+    } else if (card && mode == "pa") {
+        "Tuhade $app card toh $amount rupaye" + (if (who.isNotEmpty()) " $who te" else "") + " kharch ho gaye ne"
+    } else if (card && mode == "sd") {
+        "Tawhan jo $app card tan $amount rupya" + (if (who.isNotEmpty()) " $who te" else "") + " kharch thi wiyo aahay"
     } else if (card && mode == "ur") {
         "آپ کے $app کارڈ سے $amount روپے" + (if (who.isNotEmpty()) " $who پر" else "") + " خرچ ہو گئے ہیں"
     } else if (card) {
         "Your $app card was used for $amount rupees" + (if (who.isNotEmpty()) " at $who" else "")
+    } else if (mode == "pa") {
+        if (outgoing) "Tuhade $app account cho $amount rupaye" +
+            (if (who.isNotEmpty()) " $who nu" else "") + " bhej ditte gaye ne"
+        else "Tuhade $app account vich $amount rupaye" +
+            (if (who.isNotEmpty()) " $who valo" else "") + " aa gaye ne"
+    } else if (mode == "sd") {
+        if (outgoing) "Tawhan jo $app account mai $amount rupya" +
+            (if (who.isNotEmpty()) " $who khe" else "") + " moklayo wiyo aahay"
+        else "Tawhan jo $app account mein $amount rupya" +
+            (if (who.isNotEmpty()) " $who taraf khan" else "") + " aaya aahay"
     } else if (mode == "ur") {
         if (outgoing) "آپ کے $app اکاؤنٹ سے $amount روپے" +
             (if (who.isNotEmpty()) " $who کو" else "") + " بھیج دیے گئے ہیں"

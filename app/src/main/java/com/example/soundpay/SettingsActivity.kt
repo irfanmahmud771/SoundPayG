@@ -453,18 +453,19 @@ class SettingsActivity : Activity() {
             background = roundBg(this@SettingsActivity, 0xFFFDFBF4.toInt(), 22, 0xFFD9CDAE.toInt())
         }
         val segText = ArrayList<TextView>()
+        val segCodes = listOf("ur", "en", "pa", "sd")
         fun paintSeg() {
             val cur = prefs.getString("lang", "ur")
             segText.forEachIndexed { i, t ->
-                val on = (i == 0 && cur != "en") || (i == 1 && cur == "en")
+                val on = segCodes[i] == cur || (cur !in segCodes && i == 0)
                 t.setTextColor(if (on) WHITE else MUTED)
                 t.background = if (on) roundBg(this@SettingsActivity, DARK, 16) else null
             }
         }
-        listOf("Urdu" to "ur", "English" to "en").forEach { (label, code) ->
+        listOf("Urdu" to "ur", "English" to "en", "Punjabi" to "pa", "Sindhi" to "sd").forEach { (label, code) ->
             val t = TextView(this).apply {
                 text = label
-                textSize = 18f
+                textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 setPadding(0, px(14), 0, px(14))
@@ -475,6 +476,15 @@ class SettingsActivity : Activity() {
         }
         paintSeg()
         v.addView(seg, lp(px(12)))
+        v.addView(
+            TextView(this).apply {
+                text = "Punjabi and Sindhi are written in Roman letters and read with the English voice. " +
+                    "The wording is a first draft — use Test voice and tell the developer what to correct."
+                textSize = 13f
+                setTextColor(MUTED)
+            },
+            lp(px(8))
+        )
 
         // ---- Tuning
         v.addView(heading("Tuning"), lp(px(26)))

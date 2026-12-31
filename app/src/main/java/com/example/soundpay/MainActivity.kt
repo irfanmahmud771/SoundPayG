@@ -55,9 +55,19 @@ class MainActivity : Activity() {
         val rg = RadioGroup(this)
         rg.addView(RadioButton(this).apply { text = "اردو (Urdu)"; id = 1 })
         rg.addView(RadioButton(this).apply { text = "English"; id = 2 })
-        rg.check(if (prefs.getString("lang", "ur") == "en") 2 else 1)
+        rg.addView(RadioButton(this).apply { text = "Punjabi (Roman)"; id = 3 })
+        rg.addView(RadioButton(this).apply { text = "Sindhi (Roman)"; id = 4 })
+        rg.check(
+            when (prefs.getString("lang", "ur")) {
+                "en" -> 2
+                "pa" -> 3
+                "sd" -> 4
+                else -> 1
+            }
+        )
         rg.setOnCheckedChangeListener { _, id ->
-            prefs.edit().putString("lang", if (id == 2) "en" else "ur").apply()
+            val code = when (id) { 2 -> "en"; 3 -> "pa"; 4 -> "sd"; else -> "ur" }
+            prefs.edit().putString("lang", code).apply()
         }
         root.addView(rg)
 
