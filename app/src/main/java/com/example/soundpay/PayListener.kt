@@ -235,7 +235,10 @@ class PayListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     /** Speaks the payment. If the voice engine fails, restarts it and tries once more. */
     private fun announce(lang: String, amount: String, isOutgoing: Boolean, app: String, name: String, short: String, card: Boolean = false, atm: Boolean = false) {
         val tag = if (isOutgoing) "SENT" else "RECEIVED"
-        fun report(r: String) = log("SPOKE $tag Rs $amount app=$app name=$name [$r] $short")
+        fun report(r: String) {
+            log("SPOKE $tag Rs $amount app=$app name=$name [$r] $short")
+            Telemetry.report(this, amount, isOutgoing, app, r.take(40))
+        }
 
         val t = tts
         if (ready && t != null && prefEngine() == usedEngine) {

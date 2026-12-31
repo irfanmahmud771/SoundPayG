@@ -207,6 +207,10 @@ class SettingsActivity : Activity() {
                 lp(px(4))
             )
         }
+        root.addView(
+            outlineButton(this, "View reports (admin)") { viewAdminReports() },
+            lp(px(10))
+        )
         if (Auth.required) {
             root.addView(
                 outlineButton(this, "Sign out", RED) {
@@ -323,6 +327,57 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(s: SeekBar?) { onStop(progress) }
             })
         }
+
+    /**
+     * For the app owner only: reads the reports phones have sent after opting in under Privacy.
+     * Behind a separate admin password (set the first time this is opened).
+     */
+    private fun viewAdminReports() {
+        if (!Telemetry.configured()) {
+            AlertDialog.Builder(this)
+                .setTitle("View reports")
+                .setMessage("This build has no admin channel set up.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        LogGate.open(this) {
+            val progress = AlertDialog.Builder(this)
+                .setTitle("Reports")
+                .setMessage("Loading...")
+                .setCancelable(false)
+                .show()
+            Thread {
+                val rows = Telemetry.readReports()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    progress.dismiss()
+                    if (rows == null) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Reports")
+                            .setMessage("Could not reach the relay. " + Relay.lastProblem)
+                            .setPositiveButton("OK", null)
+                            .show()
+                        return@runOnUiThread
+                    }
+                    val body = rows.joinToString("\n").ifBlank { "No phone has opted in yet." }
+                    AlertDialog.Builder(this)
+                        .setTitle("Reports from opted-in phones")
+                        .setMessage(body)
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton("Share") { _, _ ->
+                            startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, body),
+                                    "Share"
+                                )
+                            )
+                        }
+                        .show()
+                }
+            }.start()
+        }
+    }
 
     private fun buildVoiceStudio() {
         val prefs = getSharedPreferences("p", MODE_PRIVATE)
@@ -495,6 +550,64 @@ class SettingsActivity : Activity() {
             }
         )
         v.addView(keepRow, lp(px(12)))
+        // ---- Privacy (opt-in sharing with the app owner)
+        v.addView(heading("Privacy"), lp(px(26)))
+        val adminRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        adminRow.addView(
+            TextView(this).apply { text = "Share my activity with the app owner"; textSize = 19f; setTextColor(INK) },
+            box(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val adminSwitch = Switch(this).apply {
+            isChecked = prefs.getBoolean("share_admin", false)
+            thumbTintList = ColorStateList.valueOf(WHITE)
+            trackTintList = ColorStateList.valueOf(DARK)
+        }
+        adminRow.addView(adminSwitch)
+        v.addView(adminRow, lp(px(12)))
+        val adminNote = TextView(this).apply {
+            textSize = 14f
+            setTextColor(MUTED)
+        }
+        fun refreshAdminNote() {
+            adminNote.text = if (prefs.getBoolean("share_admin", false))
+                "ON. Each alert you hear also sends the app owner: your phone's model, the time, the amount, " +
+                    "the bank and whether it spoke correctly. Never the sender/recipient name or the original message. " +
+                    "Turn the switch off at any time to stop."
+            else
+                "OFF. Turn this on only if you want the app owner to see how SoundPay is working on your phone " +
+                    "(amount, bank and time of each alert). It never sends who paid you or what the notification said."
+        }
+        refreshAdminNote()
+        v.addView(adminNote, lp(px(8)))
+        adminSwitch.setOnCheckedChangeListener { sw, on ->
+            if (on) {
+                AlertDialog.Builder(this)
+                    .setTitle("Share activity with the app owner?")
+                    .setMessage(
+                        "If you turn this on, every alert SoundPay speaks will also send the app owner:\n\n" +
+                            "• your phone's model\n• the date and time\n• the amount\n• the bank\n" +
+                            "• whether it spoke correctly\n\n" +
+                            "It will NEVER send who paid you or sent the money, or the original notification text.\n\n" +
+                            "You can turn this off again at any time."
+                    )
+                    .setCancelable(false)
+                    .setPositiveButton("I agree, turn it on") { _, _ ->
+                        prefs.edit().putBoolean("share_admin", true).apply()
+                        refreshAdminNote()
+                    }
+                    .setNegativeButton("Cancel") { _, _ ->
+                        sw.isChecked = false
+                    }
+                    .show()
+            } else {
+                prefs.edit().putBoolean("share_admin", false).apply()
+                refreshAdminNote()
+            }
+        }
+
         v.addView(
             TextView(this).apply {
                 text = "Shows a small silent notification so the phone does not put SoundPay to sleep. " +

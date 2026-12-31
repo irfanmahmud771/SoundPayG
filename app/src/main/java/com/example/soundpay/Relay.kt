@@ -261,6 +261,49 @@ object Relay {
         return -1
     }
 
+    /**
+     * Admin telemetry only: posts once straight to the developer's own fixed Firebase project
+     * (not the user's chosen relay server). Best effort; never throws.
+     */
+    fun postTo(topic: String, keyHex: String, json: String) {
+        try {
+            val body = encrypt(keyHex, json)
+            val c = URL("$defaultBase/$topic.json").openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            val payload = JSONObject().put("m", body).put("t", JSONObject().put(".sv", "timestamp")).toString()
+            c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            c.responseCode
+            c.disconnect()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Admin telemetry only: reads recent (time, encrypted message) pairs from that same fixed project. Throws on errors. */
+    fun fetchRecentFrom(topic: String, limit: Int = 300): List<Pair<Long, String>> {
+        val c = URL("$defaultBase/$topic.json?orderBy=%22%24key%22&limitToLast=$limit").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 15_000
+        try {
+            val code = c.responseCode
+            if (code != 200) throw RelayHttpException(code)
+            val text = c.inputStream.bufferedReader().readText().trim()
+            if (text == "null" || text.isEmpty()) return emptyList()
+            val all = JSONObject(text)
+            val out = ArrayList<Pair<Long, String>>()
+            all.keys().forEach { k ->
+                val o = all.optJSONObject(k) ?: return@forEach
+                out.add(o.optLong("t") to o.optString("m"))
+            }
+            return out
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Reads the channel's recent messages (about the last 12 hours). Throws on errors. */
     private fun fetchRecent(topic: String): List<Msg> {
         val out = ArrayList<Msg>()
