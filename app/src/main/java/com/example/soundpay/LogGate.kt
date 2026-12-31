@@ -28,7 +28,7 @@ object LogGate {
     }
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
-    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16) }
+    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
     private fun save(ctx: Context, pw: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
