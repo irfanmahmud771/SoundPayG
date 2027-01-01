@@ -11,8 +11,6 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -52,24 +50,37 @@ class MainActivity : Activity() {
             },
             lp(px(18))
         )
-        val rg = RadioGroup(this)
-        rg.addView(RadioButton(this).apply { text = "Punjabi (Roman)"; id = 1 })
-        rg.addView(RadioButton(this).apply { text = "Sindhi (Roman)"; id = 2 })
-        rg.addView(RadioButton(this).apply { text = "اردو (Urdu)"; id = 3 })
-        rg.addView(RadioButton(this).apply { text = "English"; id = 4 })
-        rg.check(
-            when (prefs.getString("lang", "ur")) {
-                "pa" -> 1
-                "sd" -> 2
-                "en" -> 4
-                else -> 3
-            }
-        )
-        rg.setOnCheckedChangeListener { _, id ->
-            val code = when (id) { 1 -> "pa"; 2 -> "sd"; 4 -> "en"; else -> "ur" }
-            prefs.edit().putString("lang", code).apply()
+        // One inline row: Punjabi, Sindhi, Urdu, English (tap to pick, like the segmented control in Settings).
+        val langDark = 0xFF0B3D2E.toInt()
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(px(6), px(6), px(6), px(6))
+            background = roundBg(this@MainActivity, 0xFFFDFBF4.toInt(), 22, 0xFFD9CDAE.toInt())
         }
-        root.addView(rg)
+        val segText = ArrayList<TextView>()
+        val segCodes = listOf("pa", "sd", "ur", "en")
+        fun paintSeg() {
+            val cur = prefs.getString("lang", "ur")
+            segText.forEachIndexed { i, t ->
+                val on = segCodes[i] == cur || (cur !in segCodes && i == 2)
+                t.setTextColor(if (on) WHITE else MUTED)
+                t.background = if (on) roundBg(this@MainActivity, langDark, 16) else null
+            }
+        }
+        listOf("Punjabi" to "pa", "Sindhi" to "sd", "اردو" to "ur", "English" to "en").forEach { (label, code) ->
+            val t = TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(0, px(12), 0, px(12))
+                setOnClickListener { prefs.edit().putString("lang", code).apply(); paintSeg() }
+            }
+            segText.add(t)
+            seg.addView(t, box(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        paintSeg()
+        root.addView(seg, lp(px(6)))
 
         root.addView(
             primaryButton(this, "Test voice (Rs 500)") {
