@@ -65,40 +65,46 @@ fun speakPayment(
     }
 
     val who = name.trim()
+    // Punjabi and Sindhi say the amount as number words, not as digits read by the English voice.
+    val spokenAmount = when (mode) {
+        "pa" -> Numbers.punjabi(amount)
+        "sd" -> Numbers.sindhi(amount)
+        else -> amount
+    }
     val msg = if (atm && outgoing && mode == "pa") {
-        "Tuhade $app account cho ATM raahi $amount rupaye kadhe gaye ne"
+        "Tuhade $app account cho $spokenAmount rupaye kadhe gaye ne"
     } else if (atm && outgoing && mode == "sd") {
-        "Tawhan jo $app account mai ATM zariye $amount rupya kadhyo wiyo aahay"
+        "Tawhan jo $app account mai $spokenAmount rupya kadhyo wiyo aahay"
     } else if (atm && outgoing && mode == "ur") {
         "آپ کے $app اکاؤنٹ سے اے ٹی ایم کے ذریعے $amount روپے نکالے گئے ہیں"
     } else if (atm && outgoing) {
         "From your $app account, $amount rupees were withdrawn at an ATM"
     } else if (card && !outgoing && mode == "pa") {
-        "Tuhade $app credit card di $amount rupaye di payment mil gayi ae"
+        "Tuhade $app credit card di $spokenAmount rupaye di payment mil gayi ae"
     } else if (card && !outgoing && mode == "sd") {
-        "Tawhan jo $app credit card ji $amount rupya ji payment mil wiyi aahay"
+        "Tawhan jo $app credit card ji $spokenAmount rupya ji payment mil wiyi aahay"
     } else if (card && !outgoing && mode == "ur") {
         // card bill payment received
         "آپ کے $app کریڈٹ کارڈ کی $amount روپے کی ادائیگی وصول ہو گئی ہے"
     } else if (card && !outgoing) {
         "Your $app credit card payment of $amount rupees has been received"
     } else if (card && mode == "pa") {
-        "Tuhade $app card toh $amount rupaye" + (if (who.isNotEmpty()) " $who te" else "") + " kharch ho gaye ne"
+        "Tuhade $app card toh $spokenAmount rupaye" + (if (who.isNotEmpty()) " $who te" else "") + " kharch ho gaye ne"
     } else if (card && mode == "sd") {
-        "Tawhan jo $app card tan $amount rupya" + (if (who.isNotEmpty()) " $who te" else "") + " kharch thi wiyo aahay"
+        "Tawhan jo $app card tan $spokenAmount rupya" + (if (who.isNotEmpty()) " $who te" else "") + " kharch thi wiyo aahay"
     } else if (card && mode == "ur") {
         "آپ کے $app کارڈ سے $amount روپے" + (if (who.isNotEmpty()) " $who پر" else "") + " خرچ ہو گئے ہیں"
     } else if (card) {
         "Your $app card was used for $amount rupees" + (if (who.isNotEmpty()) " at $who" else "")
     } else if (mode == "pa") {
-        if (outgoing) "Tuhade $app account cho $amount rupaye" +
+        if (outgoing) "Tuhade $app account cho $spokenAmount rupaye" +
             (if (who.isNotEmpty()) " $who nu" else "") + " bhej ditte gaye ne"
-        else "Tuhade $app account vich $amount rupaye" +
+        else "Tuhade $app account vich $spokenAmount rupaye" +
             (if (who.isNotEmpty()) " $who valo" else "") + " aa gaye ne"
     } else if (mode == "sd") {
-        if (outgoing) "Tawhan jo $app account mai $amount rupya" +
+        if (outgoing) "Tawhan jo $app account mai $spokenAmount rupya" +
             (if (who.isNotEmpty()) " $who khe" else "") + " moklayo wiyo aahay"
-        else "Tawhan jo $app account mein $amount rupya" +
+        else "Tawhan jo $app account mein $spokenAmount rupya" +
             (if (who.isNotEmpty()) " $who taraf khan" else "") + " aaya aahay"
     } else if (mode == "ur") {
         if (outgoing) "آپ کے $app اکاؤنٹ سے $amount روپے" +
