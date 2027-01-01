@@ -28,7 +28,15 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: gradle assembleRelease
+      # Renames the APK to include the app's own version (e.g. SoundPay-v49.apk), so the
+      # downloaded file and the artifact name both show which build it is.
+      - name: Name the APK with its version
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/SoundPay-v$V.apk"
       - uses: actions/upload-artifact@v5
         with:
-          name: SoundPay-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: SoundPay-v${{ steps.ver.outputs.version }}
+          path: app/build/outputs/apk/release/SoundPay-v${{ steps.ver.outputs.version }}.apk

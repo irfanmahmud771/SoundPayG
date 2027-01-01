@@ -453,7 +453,7 @@ class SettingsActivity : Activity() {
             background = roundBg(this@SettingsActivity, 0xFFFDFBF4.toInt(), 22, 0xFFD9CDAE.toInt())
         }
         val segText = ArrayList<TextView>()
-        val segCodes = listOf("pa", "sd", "ur", "en")
+        val segCodes = listOf("ur", "en", "pa", "sd")
         fun paintSeg() {
             val cur = prefs.getString("lang", "ur")
             segText.forEachIndexed { i, t ->
@@ -462,7 +462,7 @@ class SettingsActivity : Activity() {
                 t.background = if (on) roundBg(this@SettingsActivity, DARK, 16) else null
             }
         }
-        listOf("Punjabi" to "pa", "Sindhi" to "sd", "Urdu" to "ur", "English" to "en").forEach { (label, code) ->
+        listOf("Urdu" to "ur", "English" to "en", "Punjabi" to "pa", "Sindhi" to "sd").forEach { (label, code) ->
             val t = TextView(this).apply {
                 text = label
                 textSize = 15f

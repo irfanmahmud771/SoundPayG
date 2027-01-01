@@ -50,7 +50,7 @@ class MainActivity : Activity() {
             },
             lp(px(18))
         )
-        // One inline row: Punjabi, Sindhi, Urdu, English (tap to pick, like the segmented control in Settings).
+        // One inline row: Urdu, English, Punjabi, Sindhi (tap to pick, like the segmented control in Settings).
         val langDark = 0xFF0B3D2E.toInt()
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -58,16 +58,16 @@ class MainActivity : Activity() {
             background = roundBg(this@MainActivity, 0xFFFDFBF4.toInt(), 22, 0xFFD9CDAE.toInt())
         }
         val segText = ArrayList<TextView>()
-        val segCodes = listOf("pa", "sd", "ur", "en")
+        val segCodes = listOf("ur", "en", "pa", "sd")
         fun paintSeg() {
             val cur = prefs.getString("lang", "ur")
             segText.forEachIndexed { i, t ->
-                val on = segCodes[i] == cur || (cur !in segCodes && i == 2)
+                val on = segCodes[i] == cur || (cur !in segCodes && i == 0)
                 t.setTextColor(if (on) WHITE else MUTED)
                 t.background = if (on) roundBg(this@MainActivity, langDark, 16) else null
             }
         }
-        listOf("Punjabi" to "pa", "Sindhi" to "sd", "اردو" to "ur", "English" to "en").forEach { (label, code) ->
+        listOf("اردو" to "ur", "English" to "en", "Punjabi" to "pa", "Sindhi" to "sd").forEach { (label, code) ->
             val t = TextView(this).apply {
                 text = label
                 textSize = 14f
